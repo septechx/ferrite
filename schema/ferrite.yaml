@@ -19,6 +19,8 @@ ferium:
     String: !GitHubRepository
     - String
     - String
+    # HangarProject
+    String: !HangarProject String
   mods:
     # ModrinthProject
     - name: String
@@ -34,6 +36,10 @@ ferium:
       - String
       - String
       slug: String
+    # HangarProject
+    - name: String
+      identifier: !HangarProject String
+      slug: String
   disabled:
     # ModrinthProject
     - name: String
@@ -48,4 +54,8 @@ ferium:
       identifier: !GitHubRepository
       - String
       - String
+      slug: String
+    # HangarProject
+    - name: String
+      identifier: !HangarProject String
       slug: String

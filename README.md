@@ -7,7 +7,7 @@ Mod distribution platform support:
 - [x] Modrinth
 - [x] CurseForge
 - [x] GitHub Releases
-- [ ] Hangar
+- [x] Hangar
 
 Server software support:
 
@@ -57,6 +57,7 @@ Add mods by identifier. Supports multiple mods at once.
 ferrite add sodium            # Modrinth slug
 ferrite add 123456            # CurseForge project ID
 ferrite add CaffeineMC/sodium # GitHub repository
+ferrite add hangar:ViaVersion # Hangar plugin
 ferrite add sodium lithium    # Multiple mods
 ```
 
@@ -65,15 +66,17 @@ ferrite add sodium lithium    # Multiple mods
 - **Modrinth**: Project slug (e.g., `sodium`, `lithium`)
 - **CurseForge**: Numeric project ID (e.g., `123456`)
 - **GitHub**: `owner/repo` format (e.g., `FabricMC/fabric`)
+- **Hangar**: `hangar:<slug>[:<version>]`, `hangar:<owner>/<slug>[:<version>]`, or a Hangar URL (alias `hg:`)
 
 ### `ferrite override`
 
 Override a mod to use a different version or source. Useful for compatibility layers.
 
 ```bash
-ferrite override sodium sodium-fabric    # Use Modrinth slug
-ferrite override sodium 123456           # Use CurseForge ID
-ferrite override sodium user/sodium-fork # Use GitHub repo
+ferrite override sodium sodium-fabric         # Use Modrinth slug
+ferrite override sodium 123456                # Use CurseForge ID
+ferrite override sodium user/sodium-fork      # Use GitHub repo
+ferrite override ViaVersion hangar:ViaVersion # Use Hangar plugin
 ```
 
 ### `ferrite script`

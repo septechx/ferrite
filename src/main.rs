@@ -69,9 +69,6 @@ pub enum FerriteError {
 
     #[error("Libium error: {0}")]
     Libium(#[from] libium::add::Error),
-
-    #[error("Invalid identifier format: '{0}'. Expected 'owner/repo' for GitHub")]
-    InvalidIdentifierFormat(String),
 }
 
 async fn run() -> Result<(), FerriteError> {
@@ -133,10 +130,14 @@ async fn run() -> Result<(), FerriteError> {
                             }
                         }
                         ModIdentifier::GitHubRepository(..) => "GH".purple().to_string(),
+                        ModIdentifier::HangarProject(id, _) => {
+                            format!("{} {:8}", "HA".cyan(), id.dimmed())
+                        }
                     },
                     match &mod_.identifier {
                         ModIdentifier::ModrinthProject(_, _)
-                        | ModIdentifier::CurseForgeProject(_, _) => mod_.name.bold().to_string(),
+                        | ModIdentifier::CurseForgeProject(_, _)
+                        | ModIdentifier::HangarProject(_, _) => mod_.name.bold().to_string(),
                         ModIdentifier::GitHubRepository((owner, repo), _) => {
                             format!("{}/{}", owner.dimmed(), repo.bold())
                         }
@@ -184,16 +185,7 @@ async fn run() -> Result<(), FerriteError> {
         } => {
             let mut config = load_config()?;
 
-            let parsed_identifier: ModIdentifier = if identifier.contains('/') {
-                let split = identifier
-                    .split_once('/')
-                    .ok_or_else(|| FerriteError::InvalidIdentifierFormat(identifier.clone()))?;
-                ModIdentifier::GitHubRepository((split.0.to_string(), split.1.to_string()), None)
-            } else if identifier.chars().all(|c| c.is_ascii_digit()) {
-                ModIdentifier::CurseForgeProject(identifier.parse::<i32>()?, None)
-            } else {
-                ModIdentifier::ModrinthProject(identifier.clone(), None)
-            };
+            let parsed_identifier = libium::add::parse_id(identifier)?;
 
             config
                 .ferium

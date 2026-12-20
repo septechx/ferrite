@@ -206,6 +206,10 @@ async fn check_mod_compatibility(
             // GitHub mods are harder to check, we'll rely on the upgrade process
             Ok(ModCompatibility::Unknown)
         }
+        ModIdentifier::HangarProject(_, _) => {
+            // Velocity plugins are not tied to a Minecraft version
+            Ok(ModCompatibility::Compatible)
+        }
     }
 }
 

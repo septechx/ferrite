@@ -59,15 +59,13 @@ pub async fn get_platform_downloadables(
         mod_sender.send(mod_)?;
     }
 
-    let mut initial = true;
+    let mut initial = !profile.mods.is_empty();
 
     // A race condition exists where if the last task drops its sender before this thread receives the message,
     // that particular message will get ignored. I used the ostrich algorithm to solve this.
 
     // `initial` accounts for the edge case where at first,
     // no tasks have been spawned yet but there are messages in the channel
-    // TODO: Fix bug where if mods is empty initial will never be false and this loop will run for
-    // ever
     while Arc::strong_count(&mod_sender) > 1 || initial {
         if let Ok(mod_) = mod_rcvr.try_recv() {
             initial = false;
@@ -97,11 +95,15 @@ pub async fn get_platform_downloadables(
                             download_file.filename().dimmed()
                         ));
                         for dep in take(&mut download_file.dependencies) {
-                            let override_identifier = dep.display_name();
+                            let original_override_identifier = dep.display_name();
+                            let mut identifier = libium::HANGAR_API.resolve_identifier(dep).await;
 
-                            let mut identifier = dep;
-                            if let Some(override_) = overrides.get(&override_identifier) {
-                                identifier = override_.clone();
+                            let override_ = overrides
+                                .get(&original_override_identifier)
+                                .or_else(|| overrides.get(&identifier.display_name()))
+                                .cloned();
+                            if let Some(override_) = override_ {
+                                identifier = override_;
                             };
 
                             dep_sender.send(Mod::new(

@@ -37,7 +37,7 @@ pub enum SubCommands {
         #[clap(
             required = true,
             value_name = "IDENTIFIER",
-            help = "Mod identifier(s): Modrinth slug, CurseForge project ID, or GitHub 'owner/repo'"
+            help = "Mod identifier(s): Modrinth slug, CurseForge project ID, GitHub 'owner/repo', or Hangar 'hangar:slug[:version]'"
         )]
         identifiers: Vec<String>,
     },
@@ -60,7 +60,7 @@ pub enum SubCommands {
         mod_name: String,
 
         #[clap(
-            help = "New identifier: Modrinth slug, CurseForge project ID, or GitHub 'owner/repo'"
+            help = "New identifier: Modrinth slug, CurseForge project ID, GitHub 'owner/repo', or Hangar 'hangar:slug[:version]'"
         )]
         identifier: String,
     },

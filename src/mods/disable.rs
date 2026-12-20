@@ -22,10 +22,12 @@ pub fn disable(profile: &mut Profile, to_disable: Vec<String>) -> Result<()> {
                             format!("CF {:8}", id.to_string()),
                         ModIdentifier::ModrinthProject(id, _) => format!("MR {:8}", id.to_string()),
                         ModIdentifier::GitHubRepository(..) => format!("GH {:8}", "…"),
+                        ModIdentifier::HangarProject(id, _) => format!("HA {id:8}"),
                     },
                     match &mod_.identifier {
                         ModIdentifier::ModrinthProject(..)
-                        | ModIdentifier::CurseForgeProject(..) => mod_.name.clone(),
+                        | ModIdentifier::CurseForgeProject(..)
+                        | ModIdentifier::HangarProject(..) => mod_.name.clone(),
                         ModIdentifier::GitHubRepository((owner, repo), _) => {
                             format!("{}/{}", owner, repo)
                         }
