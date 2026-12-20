@@ -2,6 +2,7 @@ install:
     cargo install --path .
 
 build-full:
+    rm -r build
     cargo build --release
     cargo build --target x86_64-pc-windows-gnu --release
     mkdir build

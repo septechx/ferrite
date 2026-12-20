@@ -6,6 +6,12 @@ use std::collections::HashMap;
 pub const HANGAR_API_URL: &str = "https://hangar.papermc.io/api/v1";
 pub const VELOCITY_PLATFORM: &str = "VELOCITY";
 
+#[derive(Debug, Clone, Default)]
+pub struct DownloadMetadata {
+    pub filename: Option<String>,
+    pub size: Option<usize>,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
@@ -149,6 +155,175 @@ impl Hangar {
             result => result,
         }
     }
+
+    /// Fetch the filename and size of a download without downloading its body.
+    ///
+    /// External Hangar downloads do not include a `fileInfo` object, so servers may
+    /// provide the filename through the `Content-Disposition` response header instead.
+    pub async fn get_download_metadata(&self, url: &Url) -> Result<DownloadMetadata> {
+        let response = self
+            .client
+            .head(url.clone())
+            .send()
+            .await?
+            .error_for_status()?;
+        let filename = response
+            .headers()
+            .get(reqwest::header::CONTENT_DISPOSITION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(content_disposition_filename);
+        let size = response
+            .content_length()
+            .and_then(|size| usize::try_from(size).ok());
+        Ok(DownloadMetadata { filename, size })
+    }
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn percent_decode_bytes(input: &str) -> Vec<u8> {
+    let bytes = input.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(high), Some(low)) = (hex_value(bytes[i + 1]), hex_value(bytes[i + 2])) {
+                decoded.push(high * 16 + low);
+                i += 3;
+                continue;
+            }
+        }
+        decoded.push(bytes[i]);
+        i += 1;
+    }
+    decoded
+}
+
+fn decode_q_bytes(input: &str) -> Vec<u8> {
+    let bytes = input.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'_' {
+            decoded.push(b' ');
+            i += 1;
+        } else if bytes[i] == b'=' && i + 2 < bytes.len() {
+            if let (Some(high), Some(low)) = (hex_value(bytes[i + 1]), hex_value(bytes[i + 2])) {
+                decoded.push(high * 16 + low);
+                i += 3;
+                continue;
+            }
+            decoded.push(bytes[i]);
+            i += 1;
+        } else {
+            decoded.push(bytes[i]);
+            i += 1;
+        }
+    }
+    decoded
+}
+
+fn decode_charset(bytes: &[u8], charset: &str) -> String {
+    if charset.eq_ignore_ascii_case("iso-8859-1") {
+        bytes.iter().map(|&byte| byte as char).collect()
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+}
+
+fn decode_rfc2047_filename(value: &str) -> Option<String> {
+    let inner = value.strip_prefix("=?")?.strip_suffix("?=")?;
+    let mut parts = inner.splitn(3, '?');
+    let charset = parts.next()?;
+    let encoding = parts.next()?;
+    let encoded = parts.next()?;
+    let bytes = if encoding.eq_ignore_ascii_case("Q") {
+        decode_q_bytes(encoded)
+    } else if encoding.eq_ignore_ascii_case("B") {
+        use base64::Engine as _;
+        base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .ok()?
+    } else {
+        return None;
+    };
+    Some(decode_charset(&bytes, charset))
+}
+
+fn unquote_header_value(value: &str) -> String {
+    let Some(quoted) = value.strip_prefix('"') else {
+        return value.to_string();
+    };
+    let mut unquoted = String::new();
+    let mut escaped = false;
+    for ch in quoted.chars() {
+        if escaped {
+            unquoted.push(ch);
+            escaped = false;
+        } else if ch == '\\' {
+            escaped = true;
+        } else if ch == '"' {
+            break;
+        } else {
+            unquoted.push(ch);
+        }
+    }
+    unquoted
+}
+
+fn sanitize_filename(name: &str) -> Option<String> {
+    let name = name.trim();
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains(['/', '\\'])
+        || name.chars().any(char::is_control)
+    {
+        None
+    } else {
+        Some(name.to_string())
+    }
+}
+
+fn decode_extended_filename(value: &str) -> Option<String> {
+    let value = unquote_header_value(value);
+    let mut parts = value.splitn(3, '\'');
+    let charset = parts.next()?;
+    let _language = parts.next()?;
+    let encoded = parts.next()?;
+    let decoded = decode_charset(&percent_decode_bytes(encoded), charset);
+    sanitize_filename(&decoded)
+}
+
+fn decode_regular_filename(value: &str) -> Option<String> {
+    let value = unquote_header_value(value.trim());
+    let decoded = decode_rfc2047_filename(&value).unwrap_or(value);
+    sanitize_filename(&decoded)
+}
+
+fn content_disposition_filename(value: &str) -> Option<String> {
+    let mut extended = None;
+    let mut fallback = None;
+    for part in value.split(';') {
+        let Some((key, value)) = part.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        let value = value.trim();
+        if key.eq_ignore_ascii_case("filename*") {
+            extended = decode_extended_filename(value);
+        } else if key.eq_ignore_ascii_case("filename") && fallback.is_none() {
+            fallback = decode_regular_filename(value);
+        }
+    }
+    extended.or(fallback)
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -254,4 +429,46 @@ pub struct PluginDependency {
     pub external_url: Option<String>,
     #[serde(default)]
     pub platform: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_content_disposition_filenames() {
+        assert_eq!(
+            content_disposition_filename("attachment; filename=floodgate-velocity.jar").as_deref(),
+            Some("floodgate-velocity.jar")
+        );
+        assert_eq!(
+            content_disposition_filename(r#"attachment; filename="Floodgate Velocity.jar""#)
+                .as_deref(),
+            Some("Floodgate Velocity.jar")
+        );
+        assert_eq!(
+            content_disposition_filename(
+                r#"attachment; filename="=?UTF-8?Q?floodgate-velocity.jar?="; filename*=UTF-8''floodgate-velocity.jar"#
+            )
+            .as_deref(),
+            Some("floodgate-velocity.jar")
+        );
+        assert_eq!(
+            content_disposition_filename("attachment; filename*=UTF-8''floodgate%2Dvelocity.jar")
+                .as_deref(),
+            Some("floodgate-velocity.jar")
+        );
+        assert_eq!(
+            content_disposition_filename(
+                r#"attachment; filename="=?UTF-8?Q?floodgate-velocity.jar?=""#
+            )
+            .as_deref(),
+            Some("floodgate-velocity.jar")
+        );
+        assert_eq!(
+            content_disposition_filename("attachment; filename=../evil.jar"),
+            None
+        );
+        assert_eq!(content_disposition_filename("attachment"), None);
+    }
 }

@@ -106,6 +106,36 @@ pub(crate) async fn fetch_latest_hangar(
     }
 }
 
+async fn resolve_hangar_download(mut download: DownloadData) -> DownloadData {
+    // External Hangar downloads have no `fileInfo` (and therefore no size).
+    // Ask the download server for the filename via `Content-Disposition`.
+    if download.length == 0 {
+        if let Ok(metadata) = HANGAR_API
+            .get_download_metadata(&download.download_url)
+            .await
+        {
+            if let Some(filename) = metadata.filename {
+                download.output = filename.into();
+            }
+            if let Some(size) = metadata.size {
+                download.length = size;
+            }
+        }
+    }
+
+    let filename = download
+        .output
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if filename.is_empty() {
+        download.output = "plugin.jar".into();
+    } else if download.output.extension().is_none() {
+        download.output = format!("{filename}.jar").into();
+    }
+    download
+}
+
 impl Mod {
     pub async fn fetch_download_file(&self, profile_filters: Vec<Filter>) -> Result<DownloadData> {
         match &self.identifier {
@@ -130,7 +160,8 @@ impl Mod {
             )),
             ModIdentifier::HangarProject(project, Some(pin)) => {
                 let version = HANGAR_API.get_version(project, pin).await?;
-                Ok(from_hangar_version(version, crate::hangar::VELOCITY_PLATFORM)?.1)
+                let (_, download) = from_hangar_version(version, crate::hangar::VELOCITY_PLATFORM)?;
+                Ok(resolve_hangar_download(download).await)
             }
             ModIdentifier::HangarProject(project, None) => {
                 let filters = if self.override_filters {
@@ -138,13 +169,14 @@ impl Mod {
                 } else {
                     [profile_filters, self.filters.clone()].concat()
                 };
-                fetch_latest_hangar(project, filters)
-                    .await
-                    .map(|(_, download_data)| download_data)
-                    .map_err(|err| match err {
-                        FetchLatestHangarError::Hangar(err) => Error::HangarError(err),
-                        FetchLatestHangarError::Check(err) => Error::CheckError(err),
-                    })
+                let (_, download) =
+                    fetch_latest_hangar(project, filters)
+                        .await
+                        .map_err(|err| match err {
+                            FetchLatestHangarError::Hangar(err) => Error::HangarError(err),
+                            FetchLatestHangarError::Check(err) => Error::CheckError(err),
+                        })?;
+                Ok(resolve_hangar_download(download).await)
             }
             id => {
                 let download_files = match &id {

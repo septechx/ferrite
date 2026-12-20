@@ -211,6 +211,34 @@ fn from_hangar_channel(channel: &VersionChannel) -> ReleaseChannel {
     }
 }
 
+fn hangar_fallback_filename(version_name: &str, download_url: &Url) -> String {
+    let segment = download_url
+        .path_segments()
+        .and_then(|segments| segments.filter(|segment| !segment.is_empty()).next_back());
+    match segment {
+        Some(segment) if segment.to_ascii_lowercase().ends_with(".jar") => segment.to_string(),
+        Some(segment) => {
+            let prefix = version_name
+                .trim()
+                .chars()
+                .map(|ch| {
+                    if ch.is_control() || ch.is_whitespace() || matches!(ch, '/' | '\\') {
+                        '-'
+                    } else {
+                        ch
+                    }
+                })
+                .collect::<String>();
+            if prefix.is_empty() {
+                format!("{segment}.jar")
+            } else {
+                format!("{}-{segment}.jar", prefix.to_ascii_lowercase())
+            }
+        }
+        None => "plugin.jar".to_string(),
+    }
+}
+
 pub fn from_hangar_version(
     version: hangar::Version,
     platform: &str,
@@ -243,13 +271,7 @@ pub fn from_hangar_version(
         .file_info
         .as_ref()
         .map(|file_info| file_info.name.clone())
-        .or_else(|| {
-            download_url
-                .path_segments()
-                .and_then(|mut segments| segments.next_back())
-                .map(ToOwned::to_owned)
-        })
-        .unwrap_or_else(|| "plugin.jar".to_string());
+        .unwrap_or_else(|| hangar_fallback_filename(&version.name, &download_url));
     let length = download
         .file_info
         .as_ref()
@@ -409,5 +431,36 @@ impl DownloadData {
             .unwrap_or_default()
             .to_string_lossy()
             .to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hangar_fallback_filenames() {
+        let floodgate_url = Url::parse(
+            "https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/velocity",
+        )
+        .expect("valid test URL");
+        assert_eq!(
+            hangar_fallback_filename("Floodgate", &floodgate_url),
+            "floodgate-velocity.jar"
+        );
+
+        let jar_url = Url::parse("https://cdn.example.com/plugins/example-plugin.jar")
+            .expect("valid test URL");
+        assert_eq!(
+            hangar_fallback_filename("Example", &jar_url),
+            "example-plugin.jar"
+        );
+
+        let directory_url =
+            Url::parse("https://cdn.example.com/plugins/velocity/").expect("valid test URL");
+        assert_eq!(
+            hangar_fallback_filename("Floodgate", &directory_url),
+            "floodgate-velocity.jar"
+        );
     }
 }
