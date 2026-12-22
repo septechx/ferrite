@@ -1,6 +1,6 @@
 [package]
 name = "ferrite"
-version = "0.10.1"
+version = "0.10.2"
 edition = "2024"
 
 [dependencies]
@@ -13,6 +13,7 @@ inquire = "0.9.4"
 libium = { path = "./libium/", package = "libium" }
 parking_lot = "0.12.5"
 reqwest = { version = "0.12.28", features = ["json"] } # Requires update to libium to update to 0.13
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde = { version = "1.0.228", features = ["derive"] }
 size = "0.5.0"
 tokio = { version = "1.49.0", features = ["full"] }

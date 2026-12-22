@@ -21,6 +21,11 @@ use mods::remove;
 use upgrade::upgrade;
 
 fn main() -> ExitCode {
+    // Multiple TLS stacks in the dependency tree enable both rustls crypto providers,
+    // so select one explicitly before any HTTP client is created.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+
     #[tokio::main]
     async fn run_async() -> Result<(), FerriteError> {
         run().await

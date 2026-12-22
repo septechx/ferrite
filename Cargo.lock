@@ -637,7 +637,7 @@ dependencies = [
 
 [[package]]
 name = "ferrite"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "blake3",
  "clap",
@@ -651,6 +651,7 @@ dependencies = [
  "libium",
  "parking_lot",
  "reqwest",
+ "rustls",
  "serde",
  "serde-xml-rs",
  "serde_norway",
